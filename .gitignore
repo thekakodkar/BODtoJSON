@@ -1,5 +1,6 @@
 # --- Python Environment ---
 venv/
+.venv/
 .env
 __pycache__/
 *.py[cod]
