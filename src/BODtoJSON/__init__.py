@@ -12,7 +12,7 @@ xml.etree.ElementTree). There are no third-party runtime dependencies.
     output_var = bod_to_json(input_var, rules=RULES)
 """
 
-__version__ = "2.6.0"
+__version__ = "2.7.0"
 
 from .mapper import (
     BODConverter,

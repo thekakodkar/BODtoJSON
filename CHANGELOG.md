@@ -1,10 +1,28 @@
 # Changelog
 
+## [2.7.0] - 2026-11-26
+
+### Added
+- **Omit empty keys in output templates** (`bod_to_json` / `Mapper`):
+  - New operator `{"omit_if_empty": <expr>}` — evaluates the expression and drops the parent key when the result is empty (None or blank string).
+  - Example (key present only when the field has a real value):
+
+    ```json
+    "note": {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_Note"}
+    ```
+
+  - Object construction filters out any key whose evaluated value is the omit sentinel. Nested objects work the same way.
+  - Fully backward compatible: existing templates are unaffected.
+
+### Changed
+- Version 2.7.0.
+
 ## [Unreleased]
 
 ### Changed
 - **License**: MIT with an attribution requirement (`LicenseRef-MIT-Attribution` in the package metadata). Any use, copy, or derivative, including generated Infor ION scripts, must keep the credit "Powered by BODtoJSON by Niraj Kakodkar (Bizzteq) – https://thekakodkar.github.io/BODtoJSON/". In an ION script, the header comment that names BODtoJSON and links to that page counts as the credit. Published versions up to and including 2.6.0 stay under plain MIT.
 - The ION examples (`examples/ion_script.py`, README, docs) start with that header comment.
+
 
 ## [2.6.0] - 2026-11-20
 

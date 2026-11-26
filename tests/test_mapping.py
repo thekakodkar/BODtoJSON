@@ -469,3 +469,40 @@ def test_load_rules_bytes_and_bad_bytes():
     assert load_rules(b'\xef\xbb\xbf{"a": 1}') == {"a": 1}
     with pytest.raises(BODTransformError):
         load_rules("[1")
+
+
+# ---------------------------------------------------------------------------
+# omit_if_empty / if-without-else (v2.7.0)
+# ---------------------------------------------------------------------------
+
+def test_omit_if_empty_operator():
+    rec = {
+        "PurchaseOrder_PurchaseOrderHeader_DisplayID": "PO1",
+        "PurchaseOrder_PurchaseOrderHeader_Note": "hello",
+        "PurchaseOrder_PurchaseOrderHeader_EmptyNote": "   ",
+    }
+    rules = {
+        "id": "PurchaseOrder_PurchaseOrderHeader_DisplayID",
+        "note": {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_Note"},
+        "emptyNote": {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_EmptyNote"},
+        "missingNote": {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_DoesNotExist"},
+    }
+    out = Mapper(rules).apply(rec)
+    assert out == {"id": "PO1", "note": "hello"}
+    assert "emptyNote" not in out
+    assert "missingNote" not in out
+
+
+
+
+def test_omit_nested_object():
+    rec = {"A": "1", "B": ""}
+    rules = {
+        "header": {
+            "a": "A",
+            "b": {"omit_if_empty": "B"},
+            "c": {"omit_if_empty": "Some_Missing_Field"},
+        }
+    }
+    out = Mapper(rules).apply(rec)
+    assert out == {"header": {"a": "1"}}

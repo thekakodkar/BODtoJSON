@@ -23,9 +23,19 @@ Template values
     ``{"if": cond, "then": x, "else": y}`` / ``{"if": [{"when": c, "then": x}, ...], "else": y}``
     ``{"case": [{"when": cond, "then": x}, ...], "default": y}``
     ``{"case": "Path", "when": {"A": x, "B": y}, "default": z}``
+    ``{"omit_if_empty": x}``     evaluate x; omit the parent key when the result is empty
     ``{"concat": [x, y, ...], "sep": ""}``, ``{"coalesce": [x, y]}``
     ``{"upper": x}``, ``{"lower": x}``, ``{"trim": x}``, ``{"number": x, "default": d}``
     ``{"replace": x, "old": "a", "new": "b"}``, ``{"substr": x, "start": 0, "end": 3}``
+
+Omitting keys
+    When an expression evaluates to the internal omit sentinel the key is left
+    out of the parent object.  Use the dedicated operator::
+
+        "note": {"omit_if_empty": "Path_To_Note"}
+
+    which evaluates the expression and drops the parent key when the result is
+    empty (None or a blank string).  Nested objects are filtered the same way.
 
 Plain strings in output fields are always paths (missing -> ``missing``).
 In operator arguments and results (``then``/``else``/``default``/``when``
@@ -76,11 +86,16 @@ __all__ = ["Mapper", "bod_to_json", "bod_to_data", "is_template_rules"]
 
 MAX_TEMPLATE_DEPTH = 128
 
+# Sentinel returned by if/case (no else/default) and by omit_if_empty when the
+# value is empty.  Object construction drops any key whose value is this object.
+_OMIT = object()
+
 # operator -> allowed companion keys
 _TEMPLATE_OPS: Dict[str, set] = {
     "repeat": {"item", "where"},
     "if": {"then", "else"},
     "case": {"when", "default", "ignore_case"},
+    "omit_if_empty": set(),
     "concat": {"sep", "skip_empty"},
     "template": set(),
     "coalesce": set(),
@@ -398,6 +413,8 @@ class Mapper:
         elif op == "path":
             self._validate_path(arg, here)
             self._validate(node.get("default"), f"{loc}.default", nxt)
+        elif op == "omit_if_empty":
+            self._validate(arg, here, nxt)
         elif op == "literal":
             pass
         else:  # upper lower trim number replace substr
@@ -627,7 +644,13 @@ class Mapper:
             return [self._eval(x, ctx) for x in node]
         op = _template_op(node)
         if op is None:
-            return {k: self._eval(v, ctx) for k, v in node.items()}
+            # Build object, dropping any key whose value is the omit sentinel.
+            out: Dict[str, Any] = {}
+            for k, v in node.items():
+                val = self._eval(v, ctx)
+                if val is not _OMIT:
+                    out[k] = val
+            return out
         arg = node[op]
         if op == "repeat":
             return self._repeat(node, ctx)
@@ -640,6 +663,9 @@ class Mapper:
             if (not found or val is None) and "default" in node:
                 return self._arg(node["default"], ctx)
             return val if found and val is not None else self.missing
+        if op == "omit_if_empty":
+            val = self._arg(arg, ctx)
+            return _OMIT if _is_empty(val) else val
         if op == "if":
             if isinstance(arg, list):
                 for br in arg:

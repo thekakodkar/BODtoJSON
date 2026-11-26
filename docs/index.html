@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BODtoJSON v2.6.0 | Enterprise Documentation & Use Case Guide</title>
+    <title>BODtoJSON v2.7.0 | Enterprise Documentation & Use Case Guide</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -893,7 +893,7 @@
 <div class="mobile-topbar">
     <div class="mobile-brand">
         <span class="brand" style="font-size: 1.2rem;">BODtoJSON</span>
-        <span class="badge-version">v2.6.0</span>
+        <span class="badge-version">v2.7.0</span>
     </div>
     <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open Navigation Menu">
         <svg viewBox="0 0 24 24">
@@ -913,7 +913,7 @@
             <div class="brand-top">
                 <div class="brand-title-wrap">
                     <span class="brand">BODtoJSON</span>
-                    <span class="badge-version">v2.6.0</span>
+                    <span class="badge-version">v2.7.0</span>
                 </div>
                 <button class="toggle-btn" id="sidebarToggle" title="Toggle Sidebar" aria-label="Toggle Sidebar">
                     <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -1087,7 +1087,7 @@
     <div class="content-container">
         <header class="hero" id="overview">
             <h1>BODtoJSON: Simplified Usage &amp; Complete Use Case Guide</h1>
-            <p>Transform complex Infor OAGIS XML Business Object Documents (BODs) into clean Python dictionaries, target API schemas, flat JSON, or streaming NDJSON in one line of code, using a <strong>zero-dependency stdlib parser</strong> for secure parsing. New in v2.6.0: <strong>map a BOD to your own nested JSON in one call</strong> with <code class="inline">bod_to_json(xml, rules=TEMPLATE)</code>, including lines, conditions and merges. Since v2.5.0: if/else, case and concat rules, and <strong>JSON &rarr; BOD</strong> reverse conversion.</p>
+            <p>Transform complex Infor OAGIS XML Business Object Documents (BODs) into clean Python dictionaries, target API schemas, flat JSON, or streaming NDJSON in one line of code, using a <strong>zero-dependency stdlib parser</strong> for secure parsing. New in v2.7.0: <strong>omit empty keys</strong> with <code class="inline">omit_if_empty</code> or <code class="inline">if</code> without <code class="inline">else</code>. v2.6.0 added one-call mapping to your own nested JSON with <code class="inline">bod_to_json(xml, rules=TEMPLATE)</code>, including lines, conditions and merges. Since v2.5.0: if/else, case and concat rules, and <strong>JSON &rarr; BOD</strong> reverse conversion.</p>
 
             <div class="hero-actions">
                 <a class="hero-btn primary" href="https://pypi.org/project/BODtoJSON/" target="_blank" rel="noopener noreferrer">
@@ -1121,7 +1121,7 @@
             <div class="use-case-card">
                 <div class="card-header">
                     <span class="card-title">bod_to_json(input_var, rules=RULES)</span>
-                    <span class="tag green">New in v2.6.0</span>
+                    <span class="tag green">New in v2.7.0</span>
                 </div>
                 <p>Write the JSON you want as a template and put BOD field paths where values go. One call returns one object per noun. Order lines (<code class="inline">repeat</code>), nested coding lines, header fields inside lines, if/case conditions and merges all work without helper code, <code class="inline">eval</code>, or third-party packages.</p>
                 <div class="code-wrapper">
@@ -1217,13 +1217,15 @@ output_var = bod_to_json(input_var, rules=RULES)  # input_var / output_var are I
                 </div>
                 <div class="code-wrapper">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
-                    <pre># Conditions and merges go straight into the template (no helper code):
+                    <pre># Conditions, merges and optional keys go straight into the template (no helper code):
 "status": {"case": [{"when": {"eq": ["PurchaseOrder_PurchaseOrderHeader_Status_Code", "Open"]}, "then": "O"},
                     {"when": {"in": ["PurchaseOrder_PurchaseOrderHeader_Status_Code", ["Closed", "Done"]]}, "then": "C"}],
            "default": "?"},
 "band":   {"if": {"gt": ["PurchaseOrder_PurchaseOrderHeader_ExtendedAmount", 1000]}, "then": "high", "else": "low"},
 "label":  {"concat": ["PO-", "PurchaseOrder_PurchaseOrderHeader_DisplayID"]},
 "total":  {"number": "PurchaseOrder_PurchaseOrderHeader_ExtendedAmount"},
+# Omit the key entirely when the field is missing or blank:
+"note":   {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_Note"},
 "lines":  {"repeat": "PurchaseOrder_PurchaseOrderLine_*",
            "where": {"gt": ["ExtendedAmount", 0]},          # optional filter; paths may be relative to the line
            "item": {"no": "LineNumber", "item": "Item_ID"}}</pre>
@@ -1774,6 +1776,10 @@ python -m BODtoJSON to-bod - &lt; records.json &gt; order.xml
                             <td>Map a field value.</td>
                         </tr>
                         <tr>
+                            <td><code class="inline">{&quot;omit_if_empty&quot;: x}</code></td>
+                            <td>Evaluate <code class="inline">x</code>; <strong>omit the parent key</strong> when the result is empty (None or blank string).</td>
+                        </tr>
+                        <tr>
                             <td><code class="inline">{&quot;concat&quot;: [&quot;PO-&quot;, &quot;Path&quot;], &quot;sep&quot;: &quot;&quot;}</code> <code class="inline">{&quot;coalesce&quot;: [&quot;A&quot;, &quot;B&quot;]}</code></td>
                             <td>Merge / first non-empty.</td>
                         </tr>
@@ -2080,7 +2086,7 @@ python -m BODtoJSON to-bod - &lt; records.json &gt; order.xml
         </section>
 
         <footer>
-            <span>BODtoJSON v2.6.0 | Author: <a href="https://www.linkedin.com/in/thekakodkar/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">Niraj Kakodkar</a> | <a href="#license" style="color:inherit;text-decoration:underline;">MIT License + attribution</a></span>
+            <span>BODtoJSON v2.7.0 | Author: <a href="https://www.linkedin.com/in/thekakodkar/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">Niraj Kakodkar</a> | <a href="#license" style="color:inherit;text-decoration:underline;">MIT License + attribution</a></span>
             <div class="footer-links">
                 <a href="https://github.com/thekakodkar/BODtoJSON" target="_blank" rel="noopener noreferrer">GitHub</a>
                 <a href="https://pypi.org/project/BODtoJSON/" target="_blank" rel="noopener noreferrer">PyPI</a>

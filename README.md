@@ -1,4 +1,4 @@
-# BODtoJSON v2.6.0
+# BODtoJSON v2.7.0
 
 **BODtoJSON** is a safe, enterprise-grade Python data liquidity engine designed to transform complex Infor OAGIS (XML) Business Object Documents into modern, AI-ready flattened JSON, streaming NDJSON, and declarative target schemas.
 
@@ -7,7 +7,7 @@
 </p>
 <center><img width="769" height="336" alt="BOD2JSon" src="https://github.com/user-attachments/assets/0b089179-f137-4d56-b717-85cffb20d622" /></center>
 
-v2.6.0 adds **one-call mapping to your own JSON shape**: write the target JSON as a template, put BOD field paths where values go, and call `bod_to_json(xml, rules=TEMPLATE)`. Lines, nested repeats, if/case conditions and merges need no helper code.
+v2.7.0 adds **omit-if-empty for optional keys**, and v2.6.0 added **one-call mapping to your own JSON shape**: write the target JSON as a template, put BOD field paths where values go, and call `bod_to_json(xml, rules=TEMPLATE)`. Lines, nested repeats, if/case conditions and merges need no helper code.
 
 v2.5.0 added **declarative transformation rules** (if/else, case/switch, concat/merge, templates and more) that run on BOD elements and attributes before the JSON is produced, and a **JSON → BOD reverse converter**. The core still has **zero runtime dependencies** and stays safe for Infor ION Scripting: XML is parsed with a stdlib-only hardened loader, and rules are interpreted, never `eval`-ed.
 
@@ -72,7 +72,7 @@ Output for a three-line order (abridged):
   "purchaseOrderComments": [{}]}]
 ```
 
-Conditions and merges go straight into the template:
+Conditions, merges and optional keys go straight into the template:
 
 ```python
 "status":  {"case": [{"when": {"eq": ["PurchaseOrder_PurchaseOrderHeader_Status_Code", "Open"]}, "then": "O"},
@@ -81,6 +81,8 @@ Conditions and merges go straight into the template:
 "band":    {"if": {"gt": ["PurchaseOrder_PurchaseOrderHeader_ExtendedAmount", 1000]}, "then": "high", "else": "low"},
 "label":   {"concat": ["PO-", "PurchaseOrder_PurchaseOrderHeader_DisplayID"]},
 "total":   {"number": "PurchaseOrder_PurchaseOrderHeader_ExtendedAmount"},
+# Omit the key entirely when the field is missing or blank:
+"note":    {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_Note"},
 ```
 
 * `bod_to_json(xml, rules)` returns a JSON string, and `bod_to_data(xml, rules)` returns Python objects.
@@ -90,7 +92,17 @@ Conditions and merges go straight into the template:
 * CLI: `bodtojson to-json order.xml --rules ion_template.json`.
 * Full syntax: [Output Template Reference](#-output-template-reference). Files: `examples/ion_purchase_order_template.json`, `examples/ion_script.py`.
 
+## 🆕 What’s New in v2.7.0
+
+* **Omit empty keys:** `{"omit_if_empty": <expr>}` evaluates the expression and drops the parent key from the output object when the value is empty (None or blank string). Nested objects are filtered the same way.
+* Example:
+
+  ```python
+  "note": {"omit_if_empty": "PurchaseOrder_PurchaseOrderHeader_Note"}
+  ```
+
 ## 🆕 What’s New in v2.6.0
+
 
 * **`bod_to_json` / `bod_to_data` / `Mapper`:** one call from a BOD to your nested JSON shape (output template). Supports `repeat` (with `*` bound to the current line, nested repeats relative to the line, and `where` filters), `template`, `if`, `case` (list or map form), `concat`, `coalesce`, `upper`/`lower`/`trim`, `number`, `replace`, `substr`, `literal` and `path`/`default`.
 * **Compact conditions:** `{"eq": ["Path", "value"]}` alongside the existing `{"path", "op", "value"}` form.
@@ -444,6 +456,7 @@ Used by `bod_to_json`, `bod_to_data`, `Mapper`, `POST /map` and `bodtojson to-js
 | `{"if": cond, "then": x, "else": y}` / `{"if": [{"when": c, "then": x}, ...], "else": y}` | Conditional / else-if chain. |
 | `{"case": [{"when": cond, "then": x}, ...], "default": y}` | First matching branch. |
 | `{"case": "Path", "when": {"A": x, "B": y}, "default": z, "ignore_case": false}` | Map a field's value. |
+| `{"omit_if_empty": x}` | Evaluate `x`; **omit the parent key** when the result is empty (None or blank). |
 | `{"concat": ["PO-", "Path", ...], "sep": ""}` / `{"coalesce": ["A", "B"]}` | Merge (empty parts skipped) / first non-empty value. |
 | `{"upper": x}` `{"lower": x}` `{"trim": x}` `{"number": x, "default": 0}` `{"replace": x, "old": "a", "new": "b"}` `{"substr": x, "start": 0, "end": 3}` | Helpers. |
 
