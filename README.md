@@ -1,4 +1,4 @@
-# BODtoJSON v2.7.0
+# BODtoJSON v2.8.0
 
 **BODtoJSON** is a safe, enterprise-grade Python data liquidity engine designed to transform complex Infor OAGIS (XML) Business Object Documents into modern, AI-ready flattened JSON, streaming NDJSON, and declarative target schemas.
 
@@ -22,8 +22,8 @@ output_var = bod_to_json(input_var, rules=RULES)  # one object per noun, as a JS
 An Infor ION script mapping a `SyncPurchaseOrder` to a REST payload, with header fields, one item per order line, and nested coding lines:
 
 ```python
-# Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 2.6.0
-# (pip install BODtoJSON==2.6.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 2.8.0
+# (pip install BODtoJSON==2.8.0). https://thekakodkar.github.io/BODtoJSON/
 from BODtoJSON import bod_to_json
 
 RULES = {
@@ -91,6 +91,42 @@ Conditions, merges and optional keys go straight into the template:
 * `rules` can be a dict, JSON text, or a path to a JSON file. `Mapper(rules)` / `Mapper.from_file(path)` compiles a template once for reuse.
 * CLI: `bodtojson to-json order.xml --rules ion_template.json`.
 * Full syntax: [Output Template Reference](#-output-template-reference). Files: `examples/ion_purchase_order_template.json`, `examples/ion_script.py`.
+
+
+## 🆕 What's New in v2.8.0
+
+**Attribute-predicate path segments (backward compatible):**
+
+Select a repeating UserArea Property by its `name` attribute instead of a fragile numeric index:
+
+```text
+UserArea_Property[@name=Receipt Number]_NameValue
+PurchaseOrder_PurchaseOrderLine_*_UserArea_Property[@name=Actual Receipt Date]
+```
+
+Inside a line `repeat` the relative form is enough. Existing numeric indexes and `*` paths continue to work unchanged.
+
+**Convenience operator:**
+
+```json
+{"userarea": "Receipt Number"}
+{"userarea": "Received Amount"}
+```
+
+Expands to the matching `UserArea_Property[@name=...]_NameValue` relative to the current line.
+
+Example (delivery line built from named UserArea properties):
+
+```python
+"deliveryLines": {
+    "omit_if_empty": [{
+        "externalSystemId": {"userarea": "Receipt Number"},
+        "quantity":         {"userarea": "Received Quantity"},
+        "amount":           {"userarea": "Received Amount"},
+        "deliveryDate":     {"userarea": "Actual Receipt Date"}
+    }]
+}
+```
 
 ## 🆕 What’s New in v2.7.0
 
@@ -229,8 +265,8 @@ python scripts/inspect_payload.py
 *Eliminates manual XML namespace handling, `json.loads()` loops, and boolean boilerplate.*
 
 ```python
-# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 2.6.0
-# (pip install BODtoJSON==2.6.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 2.8.0
+# (pip install BODtoJSON==2.8.0). https://thekakodkar.github.io/BODtoJSON/
 import json
 from BODtoJSON import project
 
@@ -537,8 +573,8 @@ BODtoJSON is released under the [MIT License with an attribution requirement](LI
 In an ION script, the header comment counts as the credit. Keep it when you copy or generate a script:
 
 ```python
-# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 2.6.0
-# (pip install BODtoJSON==2.6.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 2.8.0
+# (pip install BODtoJSON==2.8.0). https://thekakodkar.github.io/BODtoJSON/
 ```
 
 The attribution requirement applies to releases after 2.6.0 and to the code in this repository from the commit that added it. Versions already published to PyPI (up to and including 2.6.0) remain under the plain MIT License they were released with.

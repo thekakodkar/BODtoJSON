@@ -10,9 +10,14 @@ xml.etree.ElementTree). There are no third-party runtime dependencies.
 
     from BODtoJSON import bod_to_json
     output_var = bod_to_json(input_var, rules=RULES)
+
+2.8.0 adds attribute-predicate path segments for UserArea name/value lookup:
+
+    "UserArea_Property[@name=Receipt Number]_NameValue"
+    {"userarea": "Receipt Number"}
 """
 
-__version__ = "2.7.0"
+__version__ = "2.8.0"
 
 from .mapper import (
     BODConverter,

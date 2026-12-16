@@ -59,6 +59,18 @@ Repeated elements
     relative to the line (``"LineNumber"``). A nested repeat such as
     ``"CodingLine_*"`` is relative to the current line.
 
+Attribute predicates (new in 2.8, backward compatible)
+    A path segment of the form ``Tag[@attr=value]`` selects the repeating
+    sibling whose attribute matches.  The most common use is UserArea::
+
+        "UserArea_Property[@name=Receipt Number]_NameValue"
+        "PurchaseOrder_PurchaseOrderLine_*_UserArea_Property[@name=Actual Receipt Date]"
+
+    Inside a line ``repeat`` the relative form is enough.
+    A convenience operator is also provided::
+
+        {"userarea": "Receipt Number"}
+
 No ``eval``/``exec``: the template is validated once and then interpreted.
 """
 
@@ -96,6 +108,7 @@ _TEMPLATE_OPS: Dict[str, set] = {
     "if": {"then", "else"},
     "case": {"when", "default", "ignore_case"},
     "omit_if_empty": set(),
+    "userarea": set(),
     "concat": {"sep", "skip_empty"},
     "template": set(),
     "coalesce": set(),
@@ -326,6 +339,17 @@ class Mapper:
         if not isinstance(path, str) or not _clean_path(path):
             raise self._err(loc, "a path must be a non-empty string.")
         for seg in _clean_path(path).split(self.separator):
+            # Allow Tag[@attr=value] predicate segments (2.8+)
+            if "[" in seg:
+                if not self._PRED_RE.match(seg) and seg != "*":
+                    # still reject malformed * inside a segment
+                    if "*" in seg:
+                        raise self._err(
+                            loc,
+                            f"'*' must be a whole path segment in {path!r} "
+                            f"(e.g. Line{self.separator}*).",
+                        )
+                continue
             if "*" in seg and seg != "*":
                 raise self._err(
                     loc,
@@ -562,19 +586,82 @@ class Mapper:
             return False, None
         return True, rec[best[1]]
 
+    # ------------------------------------------------------------------
+    # Attribute-predicate support (backward compatible, new in 2.8)
+    # Path segment form:  Tag[@attr=value]   e.g. Property[@name=Receipt Number]
+    # Resolves the repeating sibling whose NameValue_@attr (or @attr) equals value.
+    # ------------------------------------------------------------------
+    _PRED_RE = re.compile(r"^([^\[]+)\[@([^=\]]+)=([^\]]*)\]$")
+
+    def _expand_predicates(self, key: str, rec: Mapping[str, Any]) -> Optional[str]:
+        """Replace Property[@name=...] style segments with the concrete index.
+
+        Returns the expanded key, or None if a predicate matched no sibling.
+        Keys that contain no predicates are returned unchanged.
+        """
+        sep = self.separator
+        segs = key.split(sep)
+        if not any("[" in s for s in segs):
+            return key
+
+        out: List[str] = []
+        i = 0
+        while i < len(segs):
+            seg = segs[i]
+            m = self._PRED_RE.match(seg)
+            if not m:
+                out.append(seg)
+                i += 1
+                continue
+
+            tag, attr, wanted = m.group(1), m.group(2), m.group(3)
+            prefix = sep.join(out + [tag]) if out else tag
+            # Prefer ..._Tag_<idx>_NameValue_@attr (UserArea/Property convention)
+            # Fallback to ..._Tag_<idx>_@attr
+            candidates = []
+            nameval_rx = re.compile(
+                r"^" + re.escape(prefix) + re.escape(sep) + r"(\d+)" +
+                re.escape(sep) + r"NameValue" + re.escape(sep) + r"@" + re.escape(attr) + r"$"
+            )
+            plain_rx = re.compile(
+                r"^" + re.escape(prefix) + re.escape(sep) + r"(\d+)" +
+                re.escape(sep) + r"@" + re.escape(attr) + r"$"
+            )
+            for k, v in rec.items():
+                mm = nameval_rx.match(k) or plain_rx.match(k)
+                if mm and str(v) == wanted:
+                    candidates.append(int(mm.group(1)))
+
+            if not candidates:
+                return None  # predicate matched nothing
+            idx = min(candidates)  # stable: lowest index
+            out.append(tag)
+            out.append(str(idx))
+            i += 1
+        return sep.join(out)
+
     def _resolve(self, raw_path: str, ctx: _Ctx) -> Tuple[bool, Any]:
         path = _clean_path(raw_path)
         sep = self.separator
         first = path.split(sep, 1)[0]
         rec = ctx.record
+
+        def _do(key: str, unbound: bool) -> Tuple[bool, Any]:
+            # Expand [@attr=value] predicates before ordinary lookup
+            expanded = self._expand_predicates(key, rec)
+            if expanded is None:
+                return False, None
+            key = expanded
+            return self._lookup_wild(rec, key) if unbound or "*" in key.split(sep) else self._lookup(rec, key)
+
         if first in ctx.roots or not ctx.frames:
             key, unbound = self._bind(path, (f.binding for f in ctx.frames))
-            return self._lookup_wild(rec, key) if unbound else self._lookup(rec, key)
+            return _do(key, unbound)
         # relative to the current row, then to outer rows
         for i in range(len(ctx.frames) - 1, -1, -1):
             inner = [f.binding for f in ctx.frames[i + 1:]]
             key, unbound = self._bind(f"{ctx.frames[i].prefix}{sep}{path}", inner)
-            found = self._lookup_wild(rec, key) if unbound else self._lookup(rec, key)
+            found = _do(key, unbound)
             if found[0]:
                 return found
         return False, None
@@ -666,6 +753,17 @@ class Mapper:
         if op == "omit_if_empty":
             val = self._arg(arg, ctx)
             return _OMIT if _is_empty(val) else val
+        if op == "userarea":
+            # Convenience: {"userarea": "Receipt Number"} -> value of the Property
+            # whose NameValue/@name equals the argument (relative to current line).
+            name = _to_text(arg if isinstance(arg, str) else self._arg(arg, ctx))
+            path = f"UserArea_Property[@name={name}]_NameValue"
+            found, val = self._resolve(path, ctx)
+            if found and val is not None:
+                return val
+            # also try without trailing _NameValue (some BOD styles)
+            found, val = self._resolve(f"UserArea_Property[@name={name}]", ctx)
+            return val if found and val is not None else self.missing
         if op == "if":
             if isinstance(arg, list):
                 for br in arg:

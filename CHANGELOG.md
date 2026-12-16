@@ -1,5 +1,27 @@
 # Changelog
 
+## [2.8.0] - 2026-12-16
+
+### Added
+- **Attribute-predicate path segments** (backward compatible):
+  - A path segment of the form `Tag[@attr=value]` selects the repeating sibling
+    whose attribute matches. Ideal for OAGIS UserArea name/value pairs:
+
+    ```text
+    UserArea_Property[@name=Receipt Number]_NameValue
+    PurchaseOrder_PurchaseOrderLine_*_UserArea_Property[@name=Actual Receipt Date]
+    ```
+
+  - Inside a line `repeat`, the relative form is enough.
+  - Fully backward compatible: existing numeric indexes and `*` paths are unchanged.
+
+- **Convenience operator** `{"userarea": "Receipt Number"}`:
+  - Expands to `UserArea_Property[@name=Receipt Number]_NameValue` relative to
+    the current line context. Returns the property value (or `#text`).
+
+### Changed
+- Version 2.8.0.
+
 ## [2.7.0] - 2026-11-26
 
 ### Added
