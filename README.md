@@ -23,7 +23,7 @@ An Infor ION script mapping a `SyncPurchaseOrder` to a REST payload, with header
 
 ```python
 # Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 3.0.0
-# (pip install BODtoJSON==3.0.0). https://thekakodkar.github.io/BODtoJSON/
+# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
 from BODtoJSON import bod_to_json
 
 RULES = {
@@ -126,9 +126,44 @@ CLI: `bodtojson json-to-json source.json --rules rules.json`
 API: `POST /json-to-json` with `{ "data": {...}, "rules": {...}, "as_json": true }`
 
 
+
+## Nested JSON → JSON (v3.1.0)
+
+`json_to_json` accepts **nested templates** for complex payloads (OData envelopes, line arrays):
+
+```python
+from BODtoJSON import json_to_json
+
+RULES = {
+    "MediusInvoice": "value[0].MediusInvoice",
+    "Status": "value[0].Status",
+    "read": {"literal": "Yes"},
+    "CostLineRefs": {
+        "map": "invoice.codingLines",
+        "item": {
+            "Amount": "amount",
+            "LedgerAccount": {
+                "coalesce": ["accountNumber", "ledgerAccount", {"literal": "4010"}]
+            },
+        },
+    },
+}
+
+output_var = json_to_json(input_var, RULES, as_json=True)
+```
+
+| Feature | Since |
+| --- | --- |
+| Attribute predicates `[@name=…]` / `userarea` | **2.8.0** |
+| Public `json_to_json` (flat) | **3.0.0** |
+| Nested paths, `map` / `foreach`, `omit_if_empty` | **3.1.0** |
+
+Force the engine with `nested=True` or `nested=False` if auto-detect is wrong.
+
+
 ## 🆕 What's New in v3.0.0
 
-**Attribute-predicate path segments (backward compatible):**
+**Attribute-predicate path segments (v2.8.0, backward compatible):**
 
 Select a repeating UserArea Property by its `name` attribute instead of a fragile numeric index:
 
@@ -299,7 +334,7 @@ python scripts/inspect_payload.py
 
 ```python
 # Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.0.0
-# (pip install BODtoJSON==3.0.0). https://thekakodkar.github.io/BODtoJSON/
+# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
 import json
 from BODtoJSON import project
 
@@ -607,7 +642,7 @@ In an ION script, the header comment counts as the credit. Keep it when you copy
 
 ```python
 # Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.0.0
-# (pip install BODtoJSON==3.0.0). https://thekakodkar.github.io/BODtoJSON/
+# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
 ```
 
 The attribution requirement applies to releases after 2.6.0 and to the code in this repository from the commit that added it. Versions already published to PyPI (up to and including 2.6.0) remain under the plain MIT License they were released with.

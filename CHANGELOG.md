@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.1.0] — 2026-12-18
+
+### Added
+
+- **Nested JSON → JSON** in `json_to_json` (auto-detected, or `nested=True` / `nested=False`):
+  - Dotted / indexed paths: `value[0].MediusInvoice`, `invoice.currencyCode`
+  - Array `map` / `foreach` with per-item templates
+  - `coalesce`, `literal`, `omit_if_empty`, `number`, string helpers, `template`, `concat`, simple `if`
+- **`apply_nested_rules(data, rules)`** for the nested engine.
+- Release workflow with **PyPI Trusted Publishing** (OIDC) and **provenance** attestations.
+
+### Compatibility
+
+- Flat v3.0 `json_to_json` and `apply_rules` remain the default when rules are flat.
+
 ## [3.0.0] — 2026-12-18
 
 ### Added

@@ -22,9 +22,12 @@ xml.etree.ElementTree). There are no third-party runtime dependencies.
     output_var = json_to_json(input_var, RULES, as_json=True)
 
 ``apply_rules`` remains fully supported (same engine).
+
+3.1.0 extends ``json_to_json`` with nested paths, array ``map`` / ``foreach``,
+``omit_if_empty``, and nested output templates for complex JSON→JSON.
 """
 
-__version__ = "3.0.0"
+__version__ = "3.1.0"
 
 from .mapper import (
     BODConverter,
@@ -38,7 +41,7 @@ from .mapper import (
 )
 from .mapping import Mapper, bod_to_data, bod_to_json
 from .reverse import INFOR_OAGIS_NS, json_to_bod
-from .transforms import BODTransformError, TransformRules, apply_rules, compile_rules, json_to_json
+from .transforms import BODTransformError, TransformRules, apply_rules, compile_rules, json_to_json, apply_nested_rules
 
 __all__ = [
     "bod_to_json",
@@ -52,6 +55,7 @@ __all__ = [
     "json_to_bod",
     "apply_rules",
     "json_to_json",
+    "apply_nested_rules",
     "compile_rules",
     "TransformRules",
     "BODConverter",

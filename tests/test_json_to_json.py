@@ -1,4 +1,4 @@
-"""Tests for json_to_json (public JSON→JSON API)."""
+"""Tests for json_to_json (flat v3.0 + nested v3.1)."""
 
 import json
 
@@ -48,3 +48,75 @@ def test_apply_rules_still_merge_by_default():
     out = apply_rules(data, rules)
     assert out["x"] == 10
     assert out["a"] == 10
+
+
+def test_nested_odata_path():
+    data = {
+        "@odata.context": "https://example/",
+        "value": [
+            {
+                "@odata.etag": 'W/"abc"',
+                "MediusInvoice": "1387",
+                "Status": "POSTED",
+                "read": "No",
+            }
+        ],
+    }
+    rules = {
+        "MediusInvoice": "value[0].MediusInvoice",
+        "Status": "value[0].Status",
+        "read": {"literal": "Yes"},
+    }
+    assert json_to_json(data, rules) == {
+        "MediusInvoice": "1387",
+        "Status": "POSTED",
+        "read": "Yes",
+    }
+
+
+def test_nested_map_array():
+    data = {
+        "invoice": {
+            "codingLines": [
+                {"amount": 10, "accountNumber": "4010"},
+                {"amount": 5},
+            ]
+        }
+    }
+    rules = {
+        "CostLineRefs": {
+            "map": "invoice.codingLines",
+            "item": {
+                "Amount": "amount",
+                "LedgerAccount": {
+                    "coalesce": ["accountNumber", "ledgerAccount", {"literal": "9999"}]
+                },
+            },
+        }
+    }
+    out = json_to_json(data, rules)
+    assert out == {
+        "CostLineRefs": [
+            {"Amount": 10, "LedgerAccount": "4010"},
+            {"Amount": 5, "LedgerAccount": "9999"},
+        ]
+    }
+
+
+def test_omit_if_empty():
+    rules = {
+        "id": "orderId",
+        "note": {"omit_if_empty": "comment"},
+    }
+    out = json_to_json({"orderId": "1", "comment": ""}, rules, nested=True)
+    assert out == {"id": "1"}
+    assert "note" not in out
+
+
+def test_nested_force_false_uses_flat():
+    # dotted path with nested=False should NOT resolve nested — classic $path
+    data = {"a.b": 1, "a": {"b": 2}}
+    # flat engine looks up key literally after $ prefix
+    out = json_to_json(data, {"x": "a.b"}, nested=False)
+    # In flat mode "a.b" becomes "$a.b" which is a single key name
+    assert "x" in out

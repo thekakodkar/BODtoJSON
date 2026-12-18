@@ -65,6 +65,7 @@ __all__ = [
     "apply_rules",
     "compile_rules",
     "json_to_json",
+    "apply_nested_rules",
 ]
 
 
@@ -769,10 +770,320 @@ def apply_rules(
 
 
 # ---------------------------------------------------------------------------
-# Public alias: json_to_json (JSON → JSON mapping)
+# Nested JSON → JSON engine (v3.1)
 # ---------------------------------------------------------------------------
-# ``apply_rules`` is the engine name (since 2.5). ``json_to_json`` is the
-# product-facing name, parallel to ``bod_to_json`` and ``json_to_bod``.
+
+_OMIT = object()
+
+_NESTED_OPS = frozenset({
+    "literal", "path", "coalesce", "map", "foreach", "item", "omit_if_empty",
+    "template", "number", "upper", "lower", "trim", "default", "if", "then",
+    "else", "concat", "sep", "skip_empty", "from",
+})
+
+
+def _is_operator_dict(d):
+    if not isinstance(d, dict) or not d:
+        return False
+    keys = set(d.keys())
+    # classic transform / nested operators
+    if keys & _NESTED_OPS:
+        return True
+    if keys <= {"mode", "drop", "rules"}:
+        return False
+    return False
+
+
+def _parse_path_parts(path):
+    """Split ``a.b[0].c`` into parts: ('a', 'b', 0, 'c')."""
+    s = str(path).strip()
+    if not s:
+        return []
+    parts = []
+    buf = []
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if ch == ".":
+            if buf:
+                parts.append("".join(buf))
+                buf = []
+            i += 1
+            continue
+        if ch == "[":
+            if buf:
+                parts.append("".join(buf))
+                buf = []
+            j = s.find("]", i)
+            if j < 0:
+                parts.append(s[i:])
+                break
+            inner = s[i + 1 : j].strip().strip("'\"")
+            if inner.isdigit() or (inner.startswith("-") and inner[1:].isdigit()):
+                parts.append(int(inner))
+            else:
+                parts.append(inner)
+            i = j + 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf:
+        parts.append("".join(buf))
+    return parts
+
+
+def _get_path(obj, path, default=_OMIT):
+    """Resolve dotted / indexed path on nested JSON. Missing -> default."""
+    if path is None or path == "":
+        return obj
+    if isinstance(path, (list, tuple)):
+        parts = list(path)
+    else:
+        parts = _parse_path_parts(path)
+    cur = obj
+    for part in parts:
+        if cur is None:
+            return default
+        if isinstance(part, int):
+            if isinstance(cur, list) and -len(cur) <= part < len(cur):
+                cur = cur[part]
+            else:
+                return default
+        elif isinstance(cur, dict):
+            if part in cur:
+                cur = cur[part]
+            else:
+                return default
+        elif isinstance(cur, list) and part.isdigit():
+            idx = int(part)
+            if -len(cur) <= idx < len(cur):
+                cur = cur[idx]
+            else:
+                return default
+        else:
+            return default
+    return cur
+
+
+def _is_empty(v):
+    return v is None or v == "" or v is _OMIT
+
+
+def _eval_nested(expr, root, item=None):
+    """Evaluate a nested-template expression against root (and optional map item)."""
+    if expr is _OMIT:
+        return _OMIT
+    if expr is None or isinstance(expr, (bool, int, float)):
+        return expr
+    if isinstance(expr, list):
+        out = []
+        for e in expr:
+            v = _eval_nested(e, root, item)
+            if v is not _OMIT:
+                out.append(v)
+        return out
+
+    if isinstance(expr, str):
+        # Prefer item-relative path when mapping a list element
+        if item is not None:
+            v = _get_path(item, expr, default=_OMIT)
+            if v is not _OMIT:
+                return v
+        v = _get_path(root, expr, default=_OMIT)
+        return None if v is _OMIT else v
+
+    if not isinstance(expr, dict):
+        return expr
+
+    # Operator forms
+    if "literal" in expr:
+        return expr["literal"]
+
+    if "path" in expr:
+        p = expr["path"]
+        if isinstance(p, str) and p.startswith("$"):
+            p = p[1:]
+        v = _get_path(item if item is not None else root, p, default=_OMIT)
+        if v is _OMIT:
+            v = _get_path(root, p, default=_OMIT)
+        if v is _OMIT:
+            return expr.get("default")
+        return v
+
+    if "omit_if_empty" in expr:
+        inner = expr["omit_if_empty"]
+        v = _eval_nested(inner, root, item)
+        return _OMIT if _is_empty(v) else v
+
+    if "coalesce" in expr:
+        for branch in expr["coalesce"]:
+            v = _eval_nested(branch, root, item)
+            if not _is_empty(v):
+                return v
+        return None
+
+    if "map" in expr or "foreach" in expr:
+        src_path = expr.get("map", expr.get("foreach"))
+        item_tpl = expr.get("item", expr.get("template", {}))
+        arr = _eval_nested(src_path, root, item) if not isinstance(src_path, str) else _get_path(
+            root if item is None else item, src_path, default=_OMIT
+        )
+        if arr is _OMIT:
+            arr = _get_path(root, src_path, default=[])
+        if not isinstance(arr, list):
+            return []
+        out = []
+        for el in arr:
+            if not isinstance(el, (dict, list)) and item_tpl == {}:
+                out.append(el)
+                continue
+            mapped = _eval_nested(item_tpl, root, el)
+            if mapped is _OMIT:
+                continue
+            if isinstance(mapped, dict):
+                mapped = {k: v for k, v in mapped.items() if v is not _OMIT}
+            out.append(mapped)
+        return out
+
+    if "number" in expr:
+        v = _eval_nested(expr["number"], root, item)
+        if _is_empty(v):
+            return expr.get("default")
+        try:
+            n = float(v)
+            return int(n) if n == int(n) else n
+        except (TypeError, ValueError):
+            return expr.get("default")
+
+    if "upper" in expr:
+        v = _eval_nested(expr["upper"], root, item)
+        return None if v is None else str(v).upper()
+    if "lower" in expr:
+        v = _eval_nested(expr["lower"], root, item)
+        return None if v is None else str(v).lower()
+    if "trim" in expr:
+        v = _eval_nested(expr["trim"], root, item)
+        return None if v is None else str(v).strip()
+
+    if "template" in expr and "map" not in expr:
+        # string template with {path} placeholders
+        tpl = str(expr["template"])
+        def repl(m):
+            val = _eval_nested(m.group(1), root, item)
+            return "" if val is None or val is _OMIT else str(val)
+        return re.sub(r"\{([^}]+)\}", repl, tpl)
+
+    if "concat" in expr:
+        parts = []
+        for e in expr["concat"]:
+            v = _eval_nested(e, root, item)
+            if expr.get("skip_empty") and _is_empty(v):
+                continue
+            if v is not None and v is not _OMIT:
+                parts.append(str(v))
+        return str(expr.get("sep", "")).join(parts)
+
+    if "if" in expr:
+        cond = expr["if"]
+        # truthiness of evaluated value, or path exists
+        if isinstance(cond, dict) and ("path" in cond or "op" in cond):
+            # minimal: evaluate path / value
+            left = _eval_nested(cond.get("path") or cond.get("expr"), root, item)
+            op = cond.get("op", "not_empty")
+            right = cond.get("value")
+            ok = False
+            if op in ("exists", "not_empty"):
+                ok = not _is_empty(left)
+            elif op == "empty" or op == "missing":
+                ok = _is_empty(left)
+            elif op in ("eq", "=="):
+                ok = left == right
+            elif op in ("ne", "!="):
+                ok = left != right
+            else:
+                ok = bool(left)
+        else:
+            ok = not _is_empty(_eval_nested(cond, root, item))
+        branch = expr.get("then") if ok else expr.get("else", _OMIT)
+        return _eval_nested(branch, root, item)
+
+    # Nested output object (template shape) — not an operator dict
+    if not _is_operator_dict(expr) or set(expr.keys()) - _NESTED_OPS:
+        # If pure operator handled above, remaining keys form a template object
+        # Distinguish: if only operator keys, already handled. Else treat as template.
+        pass
+
+    # Template object: every key is an output field
+    # Skip pure operator-only dicts that somehow fell through
+    op_only = set(expr.keys()) <= _NESTED_OPS and any(k in expr for k in (
+        "literal", "path", "coalesce", "map", "foreach", "omit_if_empty", "number",
+        "upper", "lower", "trim", "template", "concat", "if",
+    ))
+    if op_only and "item" not in expr:
+        return None
+
+    out = {}
+    for k, v in expr.items():
+        if k in ("mode", "drop", "rules"):
+            continue
+        val = _eval_nested(v, root, item)
+        if val is _OMIT:
+            continue
+        out[k] = val
+    return out
+
+
+def _rules_need_nested(rules):
+    """True when rules use nested paths, map, or nested template objects."""
+    if not isinstance(rules, dict):
+        return False
+
+    def walk(node, depth=0):
+        if depth > 32:
+            return False
+        if isinstance(node, str):
+            if "." in node or "[" in node:
+                return True
+            return False
+        if isinstance(node, list):
+            return any(walk(x, depth + 1) for x in node)
+        if isinstance(node, dict):
+            if "map" in node or "foreach" in node or "omit_if_empty" in node:
+                return True
+            if "path" in node and isinstance(node.get("path"), str):
+                p = node["path"]
+                if "." in p or "[" in p:
+                    return True
+            # nested template: dict values that are dicts without being only classic $ rules
+            for k, v in node.items():
+                if k in ("mode", "drop", "rules"):
+                    if k == "rules" and walk(v, depth + 1):
+                        return True
+                    continue
+                if walk(v, depth + 1):
+                    return True
+        return False
+
+    body = rules.get("rules", rules) if isinstance(rules, dict) else rules
+    return walk(body)
+
+
+def apply_nested_rules(data, rules):
+    """Apply nested JSON template rules to one object or a list of objects."""
+    if isinstance(rules, dict) and "rules" in rules and isinstance(rules["rules"], dict):
+        template = rules["rules"]
+    else:
+        template = rules
+    if isinstance(data, list):
+        return [apply_nested_rules(x, template) for x in data]
+    if not isinstance(data, dict):
+        return data
+    result = _eval_nested(template, data, None)
+    if result is _OMIT or result is None:
+        return {}
+    if isinstance(result, dict):
+        return {k: v for k, v in result.items() if v is not _OMIT}
+    return result
 
 
 def json_to_json(
@@ -781,63 +1092,67 @@ def json_to_json(
     separator="_",
     as_json=False,
     indent=None,
+    nested=None,
 ):
-    """Map source JSON / dict(s) to a target shape using declarative rules.
+    """Map source JSON to a target shape (flat or nested templates).
 
-    This is the JSON→JSON counterpart of :func:`bod_to_json` and
-    :func:`json_to_bod`. It is a public alias over :func:`apply_rules`
-    with optional JSON string I/O for Infor ION Scripting.
+    **Flat rules** (v3.0): ``{"id": "orderId"}`` — same engine as :func:`apply_rules`.
+
+    **Nested rules** (v3.1): dotted paths, indexes, ``map`` / ``foreach`` over
+    arrays, ``coalesce``, ``omit_if_empty``, nested output objects::
+
+        RULES = {
+            "id": "value[0].MediusInvoice",
+            "CostLineRefs": {
+                "map": "invoice.codingLines",
+                "item": {
+                    "Amount": "amount",
+                    "LedgerAccount": {
+                        "coalesce": ["accountNumber", "ledgerAccount", {"literal": "4010"}]
+                    },
+                },
+            },
+        }
 
     Parameters
     ----------
     data:
-        A single dict, a list of dicts, or a JSON string/bytes (object or
-        array of objects). For classic transform rules, pass **flattened**
-        records (the same shape ``to_records`` / ``apply_rules`` expect).
+        Dict, list of dicts, or JSON string/bytes.
     rules:
-        Output field map or full rules config (``mode`` / ``drop`` / ``rules``).
-        Same grammar as :func:`apply_rules`.
+        Target template (flat or nested) or ``{"mode", "drop", "rules"}`` config.
     separator:
-        Key separator used when compiling path expressions (default ``_``).
+        Key separator for the classic flat engine (default ``_``).
     as_json:
-        If True, return a JSON string instead of Python objects.
+        If True, return a JSON string (ION ``output_var``).
     indent:
-        Pretty-print indent when ``as_json=True`` (default compact).
-
-    Returns
-    -------
-    dict | list | str
-        Mapped record(s), or a JSON string when ``as_json=True``.
-
-    Examples
-    --------
-    >>> from BODtoJSON import json_to_json
-    >>> RULES = {"id": "orderId", "state": "status"}
-    >>> json_to_json({"orderId": "PO-1", "status": "Open"}, RULES)
-    {'id': 'PO-1', 'state': 'Open'}
-
-    ION-style (string in, string out)::
-
-        from BODtoJSON import json_to_json
-        output_var = json_to_json(input_var, RULES, as_json=True)
+        Pretty-print indent when ``as_json=True``.
+    nested:
+        Force nested engine (``True``) or classic flat (``False``).
+        Default ``None`` auto-detects nested paths / ``map``.
     """
     if isinstance(data, (str, bytes, bytearray)):
         if isinstance(data, (bytes, bytearray)):
             data = data.decode("utf-8")
         data = json.loads(data)
-    # Plain field maps (no mode/rules wrapper):
-    # - default to mode "only" (emit the target shape only)
-    # - bare strings become "$path" lookups (friendlier JSON→JSON ergonomics;
-    #   use {"literal": "..."} or "$$..." for literal dollar strings)
-    if isinstance(rules, dict) and "rules" not in rules and "mode" not in rules:
-        normalized = {}
-        for k, v in rules.items():
-            if isinstance(v, str) and v != "" and not v.startswith("$"):
-                normalized[k] = "$" + v
-            else:
-                normalized[k] = v
-        rules = {"mode": "only", "rules": normalized}
-    result = apply_rules(data, rules, separator=separator)
+
+    use_nested = nested
+    if use_nested is None:
+        use_nested = _rules_need_nested(rules)
+
+    if use_nested:
+        result = apply_nested_rules(data, rules)
+    else:
+        # Plain field maps (no mode/rules wrapper) → mode "only" + $path
+        if isinstance(rules, dict) and "rules" not in rules and "mode" not in rules:
+            normalized = {}
+            for k, v in rules.items():
+                if isinstance(v, str) and v != "" and not v.startswith("$"):
+                    normalized[k] = "$" + v
+                else:
+                    normalized[k] = v
+            rules = {"mode": "only", "rules": normalized}
+        result = apply_rules(data, rules, separator=separator)
+
     if as_json:
         return json.dumps(result, ensure_ascii=False, indent=indent)
     return result
