@@ -1,5 +1,5 @@
 import json
-from typing import Any, Dict, Optional
+from typing import Optional,  Any, Dict, Optional
 
 from fastapi import Body, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
@@ -245,21 +245,23 @@ async def legacy_convert_json_wrapper(req: BODRequest):
 
 
 class JsonToJsonRequest(BaseModel):
-    """JSON → JSON mapping (public name for apply_rules)."""
+    """JSON → JSON mapping (flat v3.0, nested v3.1, practical operators v3.2)."""
 
     data: Any
     rules: Any
     as_json: bool = False
     separator: str = "_"
+    nested: Optional[bool] = None  # None = auto-detect
 
 
 @app.post("/json-to-json")
 @app.post("/json_to_json")
 async def map_json_to_json(req: JsonToJsonRequest):
-    """Map source JSON object(s) to a target shape using declarative rules.
+    """Map source JSON to a target shape.
 
-    Public product name for the transform engine used by ION JSON→JSON flows.
-    Equivalent to ``json_to_json(data, rules)`` / ``apply_rules(...)``.
+    Supports flat maps (3.0), nested paths / ``map`` (3.1), and practical
+    operators (3.2): ``date``, ``datetime``, ``substr``, ``meta``, ``join``,
+    ``expand``, ``fallback``.
     """
     try:
         result = json_to_json(
@@ -267,6 +269,7 @@ async def map_json_to_json(req: JsonToJsonRequest):
             req.rules,
             separator=req.separator,
             as_json=req.as_json,
+            nested=req.nested,
         )
         if req.as_json and isinstance(result, str):
             return Response(content=result, media_type="application/json")

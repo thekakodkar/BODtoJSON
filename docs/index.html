@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BODtoJSON v3.1.0 | Enterprise Documentation & Use Case Guide</title>
+    <title>BODtoJSON v3.2.0 | Enterprise Documentation & Use Case Guide</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -893,7 +893,7 @@
 <div class="mobile-topbar">
     <div class="mobile-brand">
         <span class="brand" style="font-size: 1.2rem;">BODtoJSON</span>
-        <span class="badge-version">v3.1.0</span>
+        <span class="badge-version">v3.2.0</span>
     </div>
     <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open Navigation Menu">
         <svg viewBox="0 0 24 24">
@@ -913,7 +913,7 @@
             <div class="brand-top">
                 <div class="brand-title-wrap">
                     <span class="brand">BODtoJSON</span>
-                    <span class="badge-version">v3.1.0</span>
+                    <span class="badge-version">v3.2.0</span>
                 </div>
                 <button class="toggle-btn" id="sidebarToggle" title="Toggle Sidebar" aria-label="Toggle Sidebar">
                     <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -1087,7 +1087,7 @@
     <div class="content-container">
         <header class="hero" id="overview">
             <h1>BODtoJSON: Simplified Usage &amp; Complete Use Case Guide</h1>
-            <p>Transform complex Infor OAGIS XML Business Object Documents (BODs) into clean Python dictionaries, target API schemas, flat JSON, or streaming NDJSON in one line of code, using a <strong>zero-dependency stdlib parser</strong> for secure parsing. New in v3.1.0: <strong>omit empty keys</strong> with <code class="inline">omit_if_empty</code> or <code class="inline">if</code> without <code class="inline">else</code>. v2.6.0 added one-call mapping to your own nested JSON with <code class="inline">bod_to_json(xml, rules=TEMPLATE)</code>, including lines, conditions and merges. Since v2.5.0: if/else, case and concat rules, and <strong>JSON &rarr; BOD</strong> reverse conversion.</p>
+            <p>Transform complex Infor OAGIS XML Business Object Documents (BODs) into clean Python dictionaries, target API schemas, flat JSON, or streaming NDJSON in one line of code, using a <strong>zero-dependency stdlib parser</strong> for secure parsing. New in v3.2.0: <strong>omit empty keys</strong> with <code class="inline">omit_if_empty</code> or <code class="inline">if</code> without <code class="inline">else</code>. v2.6.0 added one-call mapping to your own nested JSON with <code class="inline">bod_to_json(xml, rules=TEMPLATE)</code>, including lines, conditions and merges. Since v2.5.0: if/else, case and concat rules, and <strong>JSON &rarr; BOD</strong> reverse conversion.</p>
 
             <div class="hero-actions">
                 <a class="hero-btn primary" href="https://pypi.org/project/BODtoJSON/" target="_blank" rel="noopener noreferrer">
@@ -1117,6 +1117,42 @@
 
         <!-- HEADLINE: ION IN 3 LINES -->
         <section id="uc-ion-map">
+
+<section id="whats-new-320" class="section">
+  <h2>🆕 What’s New in v3.2.0</h2>
+  <p><strong>Practical nested operators</strong> on <code class="inline">json_to_json</code> so common ION maps need almost no helper functions.</p>
+  <table>
+    <thead><tr><th>Operator</th><th>Example</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code class="inline">date</code></td><td><code class="inline">{"date": "invoice.invoiceDate"}</code></td><td>YYYY-MM-DD</td></tr>
+      <tr><td><code class="inline">datetime</code></td><td><code class="inline">{"datetime": "rateDate"}</code></td><td>…T00:00:00Z</td></tr>
+      <tr><td><code class="inline">substr</code></td><td><code class="inline">{"substr": "id", "start": 0, "end": 22}</code></td><td>slice</td></tr>
+      <tr><td><code class="inline">meta</code></td><td><code class="inline">{"meta": "externalSystemMetadata"}</code></td><td>name/value → dict</td></tr>
+      <tr><td><code class="inline">join</code></td><td><code class="inline">{"join": {"left":"codingLines","right":"invoiceLines","on":"invoiceLineNumber","right_key":"lineNumber"}}</code></td><td>array join</td></tr>
+      <tr><td><code class="inline">expand</code></td><td><code class="inline">{"expand": "dimensions", "prefix": "Dimension", "from": 1, "to": 12}</code></td><td>Dimension1…N</td></tr>
+      <tr><td><code class="inline">fallback</code></td><td><code class="inline">{"fallback": ["codingLines", "invoiceLines"]}</code></td><td>first non-empty list</td></tr>
+    </tbody>
+  </table>
+  <div class="code-wrapper"><pre>from BODtoJSON import json_to_json
+
+RULES = {
+    "InvoiceDate": {"date": "invoice.invoiceDate"},
+    "ReceivedPurchaseInvoice": {"substr": {"coalesce": ["invoice.documentId"]}, "start": 0, "end": 22},
+    "HoldReason": {"if": "invoice.isPaymentBlocked", "then": {"literal": "BLOCKED_IN_MEDIUS"}},
+    "CostLineRefs": {
+        "map": {"join": {"left": "invoice.codingLines", "right": "invoice.invoiceLines",
+                         "on": "invoiceLineNumber", "right_key": "lineNumber"}},
+        "item": {
+            "LineNumber": "invoiceLineNumber",
+            "Amount": "amount",
+            "Quantity1": {"coalesce": ["quantity", "right.quantity"]},
+            "LedgerAccount": {"coalesce": ["accountNumber", {"literal": "4010"}]},
+        },
+    },
+}
+output_var = json_to_json(data, RULES, as_json=True)</pre></div>
+  <p>HTTP: <code class="inline">POST /json-to-json</code> accepts optional <code class="inline">"nested": true|false</code> (default auto-detect).</p>
+</section>
 <section id="whats-new-310" class="section">
   <h2>🆕 What’s New in v3.1.0</h2>
   <p><strong>Nested JSON → JSON</strong> in <code class="inline">json_to_json</code>: dotted / indexed paths (<code class="inline">value[0].MediusInvoice</code>), array <code class="inline">map</code> / <code class="inline">foreach</code>, <code class="inline">coalesce</code>, <code class="inline">omit_if_empty</code>, nested output templates.</p>
@@ -1159,6 +1195,7 @@ output_var = json_to_json(input_var, RULES, as_json=True)</pre></div>
       <tr><td><code class="inline">2.8.0</code></td><td>Attribute predicates <code class="inline">[@name=…]</code>, <code class="inline">userarea</code></td></tr>
       <tr><td><code class="inline">3.0.0</code></td><td>Public <code class="inline">json_to_json</code> (flat), CLI/API</td></tr>
       <tr><td><code class="inline">3.1.0</code></td><td>Nested paths, <code class="inline">map</code>/<code class="inline">foreach</code>, complex templates</td></tr>
+      <tr><td><code class="inline">3.2.0</code></td><td><code class="inline">date</code>, <code class="inline">datetime</code>, <code class="inline">substr</code>, <code class="inline">meta</code>, <code class="inline">join</code>, <code class="inline">expand</code>, <code class="inline">fallback</code></td></tr>
     </tbody>
   </table>
 </section>
@@ -1181,7 +1218,7 @@ output_var = bod_to_json(input_var, rules=RULES)  # JSON array, one object per n
                 <div class="code-wrapper">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
                     <pre># Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 3.1.0
-# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
+# (pip install BODtoJSON==3.2.0). https://thekakodkar.github.io/BODtoJSON/
 from BODtoJSON import bod_to_json
 
 RULES = {
@@ -1361,7 +1398,7 @@ output_var = bod_to_json(input_var, rules=RULES)  # input_var / output_var are I
                 <div class="code-wrapper">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
                     <pre># 1. Core library only (Ideal for Infor ION Scripting, AWS Lambda, ETL workers)
-pip install BODtoJSON==3.1.0
+pip install BODtoJSON==3.2.0
 
 # 2. Core library + FastAPI &amp; Uvicorn REST server
 pip install "BODtoJSON[api]==3.1.0"
@@ -1424,7 +1461,7 @@ pip install "BODtoJSON[api]==3.1.0"
                 <div class="code-wrapper">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
                     <pre># Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.1.0
-# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
+# (pip install BODtoJSON==3.2.0). https://thekakodkar.github.io/BODtoJSON/
 import json
 from BODtoJSON import project
 
@@ -1571,14 +1608,14 @@ uvicorn BODtoJSON.api:app --host 0.0.0.0 --port 8000
             <div class="use-case-card" id="uc-legacy">
                 <div class="card-header">
                     <span class="card-title">Use Case 8: Legacy Code Compatibility</span>
-                    <span class="tag amber">Deprecated in v3.1.0</span>
+                    <span class="tag amber">Deprecated in v3.2.0</span>
                 </div>
                 <p>Existing scripts calling <code class="inline">convert(xml, verb)</code> continue to work without breaking changes, routing internally to <code class="inline">to_json()</code> while logging a non-blocking <code class="inline">DeprecationWarning</code>.</p>
                 <div class="code-wrapper">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
                     <pre>from BODtoJSON import convert
 
-# Works seamlessly, emits DeprecationWarning (scheduled for removal in v3.1.0)
+# Works seamlessly, emits DeprecationWarning (scheduled for removal in v3.2.0)
 result = convert(xml_payload, verb="Sync")</pre>
                 </div>
             </div>
@@ -2054,7 +2091,7 @@ python -m BODtoJSON to-bod - &lt; records.json &gt; order.xml
                         </tr>
                         <tr>
                             <td><code class="inline">json_to_json(data, rules, *, as_json=False)</code></td>
-                            <td><strong>JSON → JSON</strong> reshape (public name). Dict, list, or JSON string in; optional <code class="inline">as_json=True</code> for ION. Same rules engine as <code class="inline">apply_rules</code>. Plain maps use mode <code class="inline">only</code>.</td>
+                            <td><strong>JSON → JSON</strong> (v3.0 flat, v3.1 nested paths/map, v3.2 practical operators: <code class="inline">date</code>, <code class="inline">datetime</code>, <code class="inline">substr</code>, <code class="inline">meta</code>, <code class="inline">join</code>, <code class="inline">expand</code>, <code class="inline">fallback</code>). Optional <code class="inline">as_json=True</code> for ION, <code class="inline">nested=True/False</code> to force the engine.</td>
                             <td><code class="inline">dict</code> / <code class="inline">list</code> / <code class="inline">str</code></td>
                         </tr>
                         <tr>
@@ -2131,14 +2168,14 @@ python -m BODtoJSON to-bod - &lt; records.json &gt; order.xml
                 <div class="code-wrapper">
                     <button class="copy-btn" onclick="copyCode(this)">Copy</button>
                     <pre># Infor ION Scripting: BOD -> CoA JSON with BODtoJSON 3.1.0
-# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/</pre>
+# (pip install BODtoJSON==3.2.0). https://thekakodkar.github.io/BODtoJSON/</pre>
             </div>
                 <p>The attribution requirement applies to releases after 2.6.0 and to the code in the repository from the commit that added it. Versions already on PyPI (up to and including 2.6.0) remain under the plain MIT License they were released with. Full text: <a href="https://github.com/thekakodkar/BODtoJSON/blob/master/LICENSE" target="_blank" rel="noopener noreferrer">LICENSE</a>.</p>
             </div>
         </section>
 
         <footer>
-            <span>BODtoJSON v3.1.0 | Author: <a href="https://www.linkedin.com/in/thekakodkar/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">Niraj Kakodkar</a> | <a href="#license" style="color:inherit;text-decoration:underline;">MIT License + attribution</a></span>
+            <span>BODtoJSON v3.2.0 | Author: <a href="https://www.linkedin.com/in/thekakodkar/" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;">Niraj Kakodkar</a> | <a href="#license" style="color:inherit;text-decoration:underline;">MIT License + attribution</a></span>
             <div class="footer-links">
                 <a href="https://github.com/thekakodkar/BODtoJSON" target="_blank" rel="noopener noreferrer">GitHub</a>
                 <a href="https://pypi.org/project/BODtoJSON/" target="_blank" rel="noopener noreferrer">PyPI</a>
@@ -2148,12 +2185,12 @@ python -m BODtoJSON to-bod - &lt; records.json &gt; order.xml
     </div>
 
 <section id="json-to-json" class="section">
-  <h2>JSON → JSON (<code class="inline">json_to_json</code>) · New in v3.1.0</h2>
+  <h2>JSON → JSON (<code class="inline">json_to_json</code>) · New in v3.2.0</h2>
   <p>Map source JSON to a target shape when there is no BOD involved. This is the discoverable product name for the transform engine; <code class="inline">apply_rules</code> remains available and identical under the hood.</p>
   <div class="use-case-card">
     <div class="card-header">
       <span class="card-title">json_to_json(data, rules, *, as_json=False)</span>
-      <span class="tag green">New in v3.1.0</span>
+      <span class="tag green">New in v3.2.0</span>
     </div>
     <div class="code-wrapper">
       <button class="copy-btn" onclick="copyCode(this)">Copy</button>

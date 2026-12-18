@@ -1,4 +1,48 @@
-# BODtoJSON v3.0.0
+# BODtoJSON v3.2.0
+
+
+## 🆕 What’s New in v3.2.0
+
+Practical operators on nested `json_to_json` for ION-style maps (no helper functions for the common cases):
+
+| Operator | Example |
+|----------|---------|
+| `date` | `{"date": "invoice.invoiceDate"}` → `YYYY-MM-DD` |
+| `datetime` | `{"datetime": "rateDate"}` → `…T00:00:00Z` |
+| `substr` | `{"substr": "id", "start": 0, "end": 22}` |
+| `meta` | `{"meta": "externalSystemMetadata"}` → `{LN_ORDER: …}` |
+| `join` | `{"join": {"left": "codingLines", "right": "invoiceLines", "on": "invoiceLineNumber", "right_key": "lineNumber"}}` |
+| `expand` | `{"expand": "dimensions", "prefix": "Dimension", "from": 1, "to": 12}` |
+| `fallback` | `{"fallback": ["codingLines", "invoiceLines"]}` |
+
+```python
+from BODtoJSON import json_to_json
+
+RULES = {
+    "InvoiceDate": {"date": "invoice.invoiceDate"},
+    "ReceivedPurchaseInvoice": {
+        "substr": {"coalesce": ["invoice.documentId", "raw.correlationKey"]},
+        "start": 0, "end": 22,
+    },
+    "HoldReason": {"if": "invoice.isPaymentBlocked", "then": {"literal": "BLOCKED_IN_MEDIUS"}},
+    "CostLineRefs": {
+        "map": {"join": {
+            "left": "invoice.codingLines",
+            "right": "invoice.invoiceLines",
+            "on": "invoiceLineNumber",
+            "right_key": "lineNumber",
+        }},
+        "item": {
+            "LineNumber": "invoiceLineNumber",
+            "Amount": "amount",
+            "Quantity1": {"coalesce": ["quantity", "right.quantity"]},
+            "LedgerAccount": {"coalesce": ["accountNumber", {"literal": "4010"}]},
+            "Dimension1": {"omit_if_empty": "dimensions.dimension1"},
+        },
+    },
+}
+output_var = json_to_json(data, RULES, as_json=True)
+```
 
 **BODtoJSON** is a safe, enterprise-grade Python data liquidity engine designed to transform complex Infor OAGIS (XML) Business Object Documents into modern, AI-ready flattened JSON, streaming NDJSON, and declarative target schemas.
 
@@ -22,8 +66,8 @@ output_var = bod_to_json(input_var, rules=RULES)  # one object per noun, as a JS
 An Infor ION script mapping a `SyncPurchaseOrder` to a REST payload, with header fields, one item per order line, and nested coding lines:
 
 ```python
-# Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 3.0.0
-# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 3.2.0
+# (pip install BODtoJSON==3.2.0). https://thekakodkar.github.io/BODtoJSON/
 from BODtoJSON import bod_to_json
 
 RULES = {
@@ -333,8 +377,8 @@ python scripts/inspect_payload.py
 *Eliminates manual XML namespace handling, `json.loads()` loops, and boolean boilerplate.*
 
 ```python
-# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.0.0
-# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.2.0
+# (pip install BODtoJSON==3.2.0). https://thekakodkar.github.io/BODtoJSON/
 import json
 from BODtoJSON import project
 
@@ -641,8 +685,8 @@ BODtoJSON is released under the [MIT License with an attribution requirement](LI
 In an ION script, the header comment counts as the credit. Keep it when you copy or generate a script:
 
 ```python
-# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.0.0
-# (pip install BODtoJSON==3.1.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.2.0
+# (pip install BODtoJSON==3.2.0). https://thekakodkar.github.io/BODtoJSON/
 ```
 
 The attribution requirement applies to releases after 2.6.0 and to the code in this repository from the commit that added it. Versions already published to PyPI (up to and including 2.6.0) remain under the plain MIT License they were released with.

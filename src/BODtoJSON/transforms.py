@@ -779,6 +779,10 @@ _NESTED_OPS = frozenset({
     "literal", "path", "coalesce", "map", "foreach", "item", "omit_if_empty",
     "template", "number", "upper", "lower", "trim", "default", "if", "then",
     "else", "concat", "sep", "skip_empty", "from",
+    # v3.2 practical operators
+    "date", "datetime", "substr", "start", "end", "meta", "name", "value",
+    "join", "left", "right", "on", "right_key", "expand", "prefix", "to",
+    "source_prefix", "fallback",
 })
 
 
@@ -867,6 +871,52 @@ def _get_path(obj, path, default=_OMIT):
 
 def _is_empty(v):
     return v is None or v == "" or v is _OMIT
+
+
+def _parse_date(val):
+    """Best-effort multi-format date → YYYY-MM-DD. Returns None if empty."""
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    # already ISO date or datetime
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        return s[:10]
+    from datetime import datetime
+    for fmt in ("%Y/%m/%d", "%d.%m.%Y", "%d/%m/%Y", "%Y-%m-%d %H:%M:%S", "%d-%m-%Y"):
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return s
+
+
+def _to_odata_datetime(val):
+    """Normalize to OData-style ISO datetime ending in Z when possible."""
+    s = None if val is None else str(val).strip()
+    if not s:
+        return None
+    if "T" in s:
+        if s.endswith("Z") or "+" in s[10:] or (len(s) > 19 and s[19] in "+-"):
+            return s
+        return s + "Z"
+    d = _parse_date(s)
+    return f"{d}T00:00:00Z" if d else None
+
+
+def _flatten_meta(obj, name_key="name", value_key="value"):
+    """List of {name, value} or dict → flat dict."""
+    if isinstance(obj, dict):
+        return dict(obj)
+    if not isinstance(obj, list):
+        return {}
+    out = {}
+    for entry in obj:
+        if isinstance(entry, dict) and entry.get(name_key) is not None:
+            out[str(entry[name_key]).strip()] = entry.get(value_key)
+    return out
+
 
 
 def _eval_nested(expr, root, item=None):
@@ -965,6 +1015,102 @@ def _eval_nested(expr, root, item=None):
         v = _eval_nested(expr["trim"], root, item)
         return None if v is None else str(v).strip()
 
+    # ----- v3.2 practical operators -----
+    if "date" in expr:
+        v = _eval_nested(expr["date"], root, item)
+        return _parse_date(v)
+
+    if "datetime" in expr:
+        v = _eval_nested(expr["datetime"], root, item)
+        return _to_odata_datetime(v)
+
+    if "substr" in expr:
+        v = _eval_nested(expr["substr"], root, item)
+        if v is None or v is _OMIT:
+            return None
+        s = str(v)
+        start = int(expr.get("start", 0) or 0)
+        end = expr.get("end")
+        end = None if end is None else int(end)
+        return s[start:end] if end is not None else s[start:]
+
+    if "meta" in expr:
+        src = expr["meta"]
+        obj = _eval_nested(src, root, item) if not isinstance(src, str) else _get_path(
+            item if item is not None else root, src, default=_OMIT
+        )
+        if obj is _OMIT:
+            obj = _get_path(root, src, default=None) if isinstance(src, str) else None
+        return _flatten_meta(obj, expr.get("name", "name"), expr.get("value", "value"))
+
+    if "join" in expr:
+        spec = expr["join"] if isinstance(expr["join"], dict) else {"left": expr["join"]}
+        left_path = spec.get("left") or spec.get("from")
+        right_path = spec.get("right")
+        on = spec.get("on")
+        right_key = spec.get("right_key", on)
+        left = _eval_nested(left_path, root, item) if not isinstance(left_path, str) else _get_path(root, left_path, default=[])
+        right = _eval_nested(right_path, root, item) if not isinstance(right_path, str) else _get_path(root, right_path, default=[])
+        if not isinstance(left, list):
+            left = []
+        if not isinstance(right, list):
+            right = []
+        index = {}
+        if on:
+            for r in right:
+                if isinstance(r, dict) and r.get(right_key) is not None:
+                    index[str(r.get(right_key))] = r
+        out = []
+        for el in left:
+            if not isinstance(el, dict):
+                out.append(el)
+                continue
+            merged = dict(el)
+            key = el.get(on) if on else None
+            match = index.get(str(key)) if key is not None else None
+            if match:
+                # expose matched record under "right" and also merge non-conflicting keys
+                merged["right"] = match
+                for k, v in match.items():
+                    if k not in merged:
+                        merged[k] = v
+            out.append(merged)
+        return out
+
+    if "expand" in expr:
+        # Generate Dimension1..N from dimensions.dimensionN style object
+        src = expr["expand"]
+        obj = _eval_nested(src, root, item) if not isinstance(src, str) else _get_path(
+            item if item is not None else root, src, default=_OMIT
+        )
+        if obj is _OMIT:
+            obj = _get_path(root, src, default={}) if isinstance(src, str) else {}
+        if not isinstance(obj, dict):
+            return {}
+        prefix = expr.get("prefix", "Dimension")
+        src_prefix = expr.get("source_prefix", "dimension")
+        start = int(expr.get("from", 1) or 1)
+        end = int(expr.get("to", 12) or 12)
+        out = {}
+        for i in range(start, end + 1):
+            val = obj.get(f"{src_prefix}{i}")
+            if val is None or (isinstance(val, str) and not val.strip()):
+                continue
+            out[f"{prefix}{i}"] = val
+        return out
+
+    if "fallback" in expr:
+        # First non-empty list (or value) among branches
+        branches = expr["fallback"] if isinstance(expr["fallback"], list) else [expr["fallback"]]
+        for b in branches:
+            v = _eval_nested(b, root, item)
+            if isinstance(v, list):
+                if v:
+                    return v
+            elif not _is_empty(v):
+                return v
+        return [] if any(isinstance(b, str) or (isinstance(b, dict) and "map" in b) for b in branches) else None
+
     if "template" in expr and "map" not in expr:
         # string template with {path} placeholders
         tpl = str(expr["template"])
@@ -1018,6 +1164,7 @@ def _eval_nested(expr, root, item=None):
     op_only = set(expr.keys()) <= _NESTED_OPS and any(k in expr for k in (
         "literal", "path", "coalesce", "map", "foreach", "omit_if_empty", "number",
         "upper", "lower", "trim", "template", "concat", "if",
+        "date", "datetime", "substr", "meta", "join", "expand", "fallback",
     ))
     if op_only and "item" not in expr:
         return None
@@ -1048,7 +1195,10 @@ def _rules_need_nested(rules):
         if isinstance(node, list):
             return any(walk(x, depth + 1) for x in node)
         if isinstance(node, dict):
-            if "map" in node or "foreach" in node or "omit_if_empty" in node:
+            if any(k in node for k in (
+                "map", "foreach", "omit_if_empty", "date", "datetime", "substr",
+                "meta", "join", "expand", "fallback",
+            )):
                 return True
             if "path" in node and isinstance(node.get("path"), str):
                 p = node["path"]

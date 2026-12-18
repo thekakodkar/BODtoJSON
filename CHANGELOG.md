@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.2.0] — 2026-12-18
+
+### Added
+
+Practical operators on nested `json_to_json` so common ION mappings need almost no helpers:
+
+- `date` — multi-format → `YYYY-MM-DD`
+- `datetime` — OData-style ISO with `Z`
+- `substr` — `start` / `end` slice
+- `meta` — list of `{name, value}` → flat dict
+- `join` — attach a right-hand array by key (`left` / `right` / `on` / `right_key`)
+- `expand` — `dimension1..N` → `Dimension1..N`
+- `fallback` — first non-empty list (e.g. coding lines, else invoice lines)
+
+### Compatibility
+
+Flat and nested 3.0 / 3.1 rules are unchanged. New operators auto-select the nested engine.
+
 ## [3.1.0] — 2026-12-18
 
 ### Added

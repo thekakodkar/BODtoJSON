@@ -25,9 +25,12 @@ xml.etree.ElementTree). There are no third-party runtime dependencies.
 
 3.1.0 extends ``json_to_json`` with nested paths, array ``map`` / ``foreach``,
 ``omit_if_empty``, and nested output templates for complex JSON→JSON.
+
+3.2.0 adds practical operators: ``date``, ``datetime``, ``substr``, ``meta``,
+``join``, ``expand``, and ``fallback``.
 """
 
-__version__ = "3.1.0"
+__version__ = "3.2.0"
 
 from .mapper import (
     BODConverter,
