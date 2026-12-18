@@ -15,9 +15,16 @@ xml.etree.ElementTree). There are no third-party runtime dependencies.
 
     "UserArea_Property[@name=Receipt Number]_NameValue"
     {"userarea": "Receipt Number"}
+
+3.0.0 adds a public JSON→JSON name parallel to bod_to_json / json_to_bod:
+
+    from BODtoJSON import json_to_json
+    output_var = json_to_json(input_var, RULES, as_json=True)
+
+``apply_rules`` remains fully supported (same engine).
 """
 
-__version__ = "2.8.0"
+__version__ = "3.0.0"
 
 from .mapper import (
     BODConverter,
@@ -31,7 +38,7 @@ from .mapper import (
 )
 from .mapping import Mapper, bod_to_data, bod_to_json
 from .reverse import INFOR_OAGIS_NS, json_to_bod
-from .transforms import BODTransformError, TransformRules, apply_rules, compile_rules
+from .transforms import BODTransformError, TransformRules, apply_rules, compile_rules, json_to_json
 
 __all__ = [
     "bod_to_json",
@@ -44,6 +51,7 @@ __all__ = [
     "convert",
     "json_to_bod",
     "apply_rules",
+    "json_to_json",
     "compile_rules",
     "TransformRules",
     "BODConverter",

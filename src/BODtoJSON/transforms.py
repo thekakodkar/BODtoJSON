@@ -64,6 +64,7 @@ __all__ = [
     "TransformRules",
     "apply_rules",
     "compile_rules",
+    "json_to_json",
 ]
 
 
@@ -765,3 +766,78 @@ def apply_rules(
     if isinstance(records, Mapping):
         return compiled.apply(records)
     return compiled.apply_many(records)
+
+
+# ---------------------------------------------------------------------------
+# Public alias: json_to_json (JSON → JSON mapping)
+# ---------------------------------------------------------------------------
+# ``apply_rules`` is the engine name (since 2.5). ``json_to_json`` is the
+# product-facing name, parallel to ``bod_to_json`` and ``json_to_bod``.
+
+
+def json_to_json(
+    data,
+    rules,
+    separator="_",
+    as_json=False,
+    indent=None,
+):
+    """Map source JSON / dict(s) to a target shape using declarative rules.
+
+    This is the JSON→JSON counterpart of :func:`bod_to_json` and
+    :func:`json_to_bod`. It is a public alias over :func:`apply_rules`
+    with optional JSON string I/O for Infor ION Scripting.
+
+    Parameters
+    ----------
+    data:
+        A single dict, a list of dicts, or a JSON string/bytes (object or
+        array of objects). For classic transform rules, pass **flattened**
+        records (the same shape ``to_records`` / ``apply_rules`` expect).
+    rules:
+        Output field map or full rules config (``mode`` / ``drop`` / ``rules``).
+        Same grammar as :func:`apply_rules`.
+    separator:
+        Key separator used when compiling path expressions (default ``_``).
+    as_json:
+        If True, return a JSON string instead of Python objects.
+    indent:
+        Pretty-print indent when ``as_json=True`` (default compact).
+
+    Returns
+    -------
+    dict | list | str
+        Mapped record(s), or a JSON string when ``as_json=True``.
+
+    Examples
+    --------
+    >>> from BODtoJSON import json_to_json
+    >>> RULES = {"id": "orderId", "state": "status"}
+    >>> json_to_json({"orderId": "PO-1", "status": "Open"}, RULES)
+    {'id': 'PO-1', 'state': 'Open'}
+
+    ION-style (string in, string out)::
+
+        from BODtoJSON import json_to_json
+        output_var = json_to_json(input_var, RULES, as_json=True)
+    """
+    if isinstance(data, (str, bytes, bytearray)):
+        if isinstance(data, (bytes, bytearray)):
+            data = data.decode("utf-8")
+        data = json.loads(data)
+    # Plain field maps (no mode/rules wrapper):
+    # - default to mode "only" (emit the target shape only)
+    # - bare strings become "$path" lookups (friendlier JSON→JSON ergonomics;
+    #   use {"literal": "..."} or "$$..." for literal dollar strings)
+    if isinstance(rules, dict) and "rules" not in rules and "mode" not in rules:
+        normalized = {}
+        for k, v in rules.items():
+            if isinstance(v, str) and v != "" and not v.startswith("$"):
+                normalized[k] = "$" + v
+            else:
+                normalized[k] = v
+        rules = {"mode": "only", "rules": normalized}
+    result = apply_rules(data, rules, separator=separator)
+    if as_json:
+        return json.dumps(result, ensure_ascii=False, indent=indent)
+    return result

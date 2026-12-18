@@ -1,4 +1,4 @@
-# BODtoJSON v2.8.0
+# BODtoJSON v3.0.0
 
 **BODtoJSON** is a safe, enterprise-grade Python data liquidity engine designed to transform complex Infor OAGIS (XML) Business Object Documents into modern, AI-ready flattened JSON, streaming NDJSON, and declarative target schemas.
 
@@ -22,8 +22,8 @@ output_var = bod_to_json(input_var, rules=RULES)  # one object per noun, as a JS
 An Infor ION script mapping a `SyncPurchaseOrder` to a REST payload, with header fields, one item per order line, and nested coding lines:
 
 ```python
-# Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 2.8.0
-# (pip install BODtoJSON==2.8.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> PurchaseOrder JSON with BODtoJSON 3.0.0
+# (pip install BODtoJSON==3.0.0). https://thekakodkar.github.io/BODtoJSON/
 from BODtoJSON import bod_to_json
 
 RULES = {
@@ -93,7 +93,40 @@ Conditions, merges and optional keys go straight into the template:
 * Full syntax: [Output Template Reference](#-output-template-reference). Files: `examples/ion_purchase_order_template.json`, `examples/ion_script.py`.
 
 
-## 🆕 What's New in v2.8.0
+
+## JSON → JSON mapping (`json_to_json`)
+
+Need to reshape one JSON payload into another **without** a BOD? Use the public name **`json_to_json`** (same engine as `apply_rules` since 2.5):
+
+```python
+from BODtoJSON import json_to_json
+
+RULES = {
+    "documentId": "orderId",
+    "state": "status",
+    "label": {"template": "{orderId}_{status}"},
+}
+
+# dict in → dict out
+out = json_to_json({"orderId": "PO-1", "status": "Open"}, RULES)
+
+# Infor ION Scripting (string in → string out)
+output_var = json_to_json(input_var, RULES, as_json=True)
+```
+
+| Use case | Function |
+| --- | --- |
+| BOD XML → your nested JSON | `bod_to_json` |
+| JSON → BOD XML | `json_to_bod` |
+| **JSON → JSON** (reshape) | **`json_to_json`** |
+
+`apply_rules(...)` is still available and behaves the same. Full grammar: [Transformation Rules](#transformation-rules).
+
+CLI: `bodtojson json-to-json source.json --rules rules.json`  
+API: `POST /json-to-json` with `{ "data": {...}, "rules": {...}, "as_json": true }`
+
+
+## 🆕 What's New in v3.0.0
 
 **Attribute-predicate path segments (backward compatible):**
 
@@ -265,8 +298,8 @@ python scripts/inspect_payload.py
 *Eliminates manual XML namespace handling, `json.loads()` loops, and boolean boilerplate.*
 
 ```python
-# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 2.8.0
-# (pip install BODtoJSON==2.8.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.0.0
+# (pip install BODtoJSON==3.0.0). https://thekakodkar.github.io/BODtoJSON/
 import json
 from BODtoJSON import project
 
@@ -573,8 +606,8 @@ BODtoJSON is released under the [MIT License with an attribution requirement](LI
 In an ION script, the header comment counts as the credit. Keep it when you copy or generate a script:
 
 ```python
-# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 2.8.0
-# (pip install BODtoJSON==2.8.0). https://thekakodkar.github.io/BODtoJSON/
+# Infor ION Scripting: BOD -> CoAMed JSON with BODtoJSON 3.0.0
+# (pip install BODtoJSON==3.0.0). https://thekakodkar.github.io/BODtoJSON/
 ```
 
 The attribution requirement applies to releases after 2.6.0 and to the code in this repository from the commit that added it. Versions already published to PyPI (up to and including 2.6.0) remain under the plain MIT License they were released with.

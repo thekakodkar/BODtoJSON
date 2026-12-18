@@ -1,5 +1,23 @@
 # Changelog
 
+## [3.0.0] — 2026-12-18
+
+### Added
+
+- **`json_to_json(data, rules, *, as_json=False, indent=None)`** — public **JSON → JSON** mapping API, parallel to `bod_to_json` and `json_to_bod`. Same transformation engine as `apply_rules` (since 2.5). Accepts a dict, list of dicts, or JSON string/bytes; set `as_json=True` for Infor ION `output_var` strings.
+- **HTTP API:** `POST /json-to-json` and `POST /json_to_json` with body `{ "data": ..., "rules": ..., "as_json": false, "separator": "_" }`.
+- **CLI:** `bodtojson json-to-json INPUT.json --rules RULES.json` (alias `j2j`).
+
+### Changed
+
+- Package version **3.0.0** to mark the first release where JSON→JSON is a first-class, documented product surface (not only the internal name `apply_rules`).
+- Docs, README, and website index list `json_to_json` next to `bod_to_json` / `json_to_bod`.
+
+### Compatibility
+
+- **`apply_rules` is unchanged** and remains fully supported.
+- All 2.x APIs (`bod_to_json`, `json_to_bod`, `to_json`, `to_records`, attribute predicates, …) continue to work.
+
 ## [2.8.0] - 2026-12-16
 
 ### Added

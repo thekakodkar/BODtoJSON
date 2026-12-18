@@ -110,6 +110,21 @@ def build_parser() -> argparse.ArgumentParser:
     rev.add_argument("--separator", default="_", help="Key separator (default _)")
     rev.add_argument("--compact", action="store_true", help="No indentation")
     rev.add_argument("-o", "--output", help="Output file (default stdout)")
+
+    j2j = sub.add_parser(
+        "json-to-json",
+        aliases=["j2j"],
+        help="JSON → JSON mapping via rules (public name for apply_rules)",
+    )
+    j2j.add_argument("input", help="Source JSON file path, or - for stdin")
+    j2j.add_argument(
+        "--rules",
+        required=True,
+        help="Rules JSON file (target field map or full mode/drop/rules config)",
+    )
+    j2j.add_argument("--separator", default="_", help="Key separator (default _)")
+    j2j.add_argument("--indent", type=int, default=2, help="Pretty-print indent (default 2)")
+    j2j.add_argument("-o", "--output", help="Output file (default stdout)")
     return p
 
 
@@ -119,6 +134,20 @@ def main(argv: Optional[List[str]] = None) -> int:
         conv = BODConverter(separator=args.separator)
         rules = _load_rules(args.rules)
         data = _read(args.input)
+        if args.command in ("json-to-json", "j2j"):
+            from BODtoJSON import json_to_json
+
+            rules = _load_rules(args.rules)
+            if rules is None:
+                raise SystemExit("--rules is required")
+            text = data.decode("utf-8") if isinstance(data, (bytes, bytearray)) else data
+            out = json_to_json(
+                text, rules, separator=args.separator, as_json=True, indent=args.indent
+            )
+            if not out.endswith("\n"):
+                out = out + "\n"
+            _write(args.output, out)
+            return 0
         if args.command == "to-json":
             verb = args.verb or conv.detect_verb(data)
             mapper = (

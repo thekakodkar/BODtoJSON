@@ -14,6 +14,7 @@ from BODtoJSON import (
     bod_to_data,
     convert,
     json_to_bod,
+    json_to_json,
     project,
     to_json,
     to_ndjson,
@@ -241,3 +242,37 @@ async def legacy_convert_json_wrapper(req: BODRequest):
         return _handle_library_result(result_str)
     except Exception as e:
         return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+
+
+class JsonToJsonRequest(BaseModel):
+    """JSON → JSON mapping (public name for apply_rules)."""
+
+    data: Any
+    rules: Any
+    as_json: bool = False
+    separator: str = "_"
+
+
+@app.post("/json-to-json")
+@app.post("/json_to_json")
+async def map_json_to_json(req: JsonToJsonRequest):
+    """Map source JSON object(s) to a target shape using declarative rules.
+
+    Public product name for the transform engine used by ION JSON→JSON flows.
+    Equivalent to ``json_to_json(data, rules)`` / ``apply_rules(...)``.
+    """
+    try:
+        result = json_to_json(
+            req.data,
+            req.rules,
+            separator=req.separator,
+            as_json=req.as_json,
+        )
+        if req.as_json and isinstance(result, str):
+            return Response(content=result, media_type="application/json")
+        return Response(content=json.dumps(result), media_type="application/json")
+    except CLIENT_ERRORS as e:
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=400)
+    except Exception as e:
+        return JSONResponse({"status": "error", "message": str(e)}, status_code=500)
+
